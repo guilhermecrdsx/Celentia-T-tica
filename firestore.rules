@@ -1,0 +1,568 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
+    function isValidTrait(t) {
+      return t is string && t in [
+        'fogo', 'agua', 'divino', 'sombrio',
+        'tank', 'lutador', 'atirador', 'mago',
+        'dragao', 'arcanjo', 'fada', 'fera'
+      ];
+    }
+
+    function roomDoc(roomId) {
+      return get(/databases/$(database)/documents/pvp_rooms/$(roomId)).data;
+    }
+
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/pvp_rooms/$(roomId));
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidUserPrivate(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'nickname', 'nickChangedAt', 'photoUrl', 'favoriteTrait', 'title',
+          'elo', 'wins', 'losses', 'matchesPlayed', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'nickname', 'nickChangedAt', 'photoUrl', 'favoriteTrait', 'title',
+          'elo', 'wins', 'losses', 'matchesPlayed', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.nickname is string
+        && data.nickname.size() >= 2
+        && data.nickname.size() <= 20
+        && data.nickChangedAt is timestamp
+        && data.photoUrl is string
+        && data.photoUrl.size() <= 500
+        && isValidTrait(data.favoriteTrait)
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 40
+        && data.elo is int
+        && data.elo >= 0
+        && data.elo <= 1500
+        && data.wins is int
+        && data.wins >= 0
+        && data.wins <= 100000
+        && data.losses is int
+        && data.losses >= 0
+        && data.losses <= 100000
+        && data.matchesPlayed is int
+        && data.matchesPlayed >= 0
+        && data.matchesPlayed <= 200000
+        && data.matchesPlayed == data.wins + data.losses
+        && data.isPublic is bool
+        && data.isPublic == true
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOnlineMatch(data, userId, matchId) {
+      return data.keys().hasAll([
+          'matchId', 'userId', 'roomCode', 'placement', 'humanPlayers', 'winnerName',
+          'won', 'roundsPlayed', 'finalHp', 'eloDelta', 'topSynergy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'matchId', 'userId', 'roomCode', 'placement', 'humanPlayers', 'winnerName',
+          'won', 'roundsPlayed', 'finalHp', 'eloDelta', 'topSynergy', 'createdAt'
+        ])
+        && isValidId(data.matchId)
+        && data.matchId == matchId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidRoomCode(data.roomCode)
+        && data.placement is int
+        && data.placement >= 1
+        && data.placement <= 8
+        && data.humanPlayers is int
+        && data.humanPlayers >= 1
+        && data.humanPlayers <= 8
+        && data.winnerName is string
+        && data.winnerName.size() >= 1
+        && data.winnerName.size() <= 32
+        && data.won is bool
+        && data.roundsPlayed is int
+        && data.roundsPlayed >= 1
+        && data.roundsPlayed <= 100
+        && data.finalHp is int
+        && data.finalHp >= 0
+        && data.finalHp <= 100
+        && data.eloDelta is int
+        && data.eloDelta >= -50
+        && data.eloDelta <= 50
+        && data.topSynergy is string
+        && data.topSynergy.size() >= 1
+        && data.topSynergy.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPvpRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomCode', 'status', 'isOpen',
+          'hostUid', 'hostName', 'hostPhoto', 'hostElo',
+          'maxPlayers', 'humanCount', 'round', 'combatSeed',
+          'pairings', 'winnerUid', 'winnerName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode', 'status', 'isOpen',
+          'hostUid', 'hostName', 'hostPhoto', 'hostElo',
+          'maxPlayers', 'humanCount', 'round', 'combatSeed',
+          'pairings', 'winnerUid', 'winnerName',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidRoomCode(data.roomCode)
+        && data.roomCode == roomId
+        && data.status is string
+        && data.status in ['waiting', 'prep', 'combat', 'finished']
+        && data.isOpen is bool
+        && (data.status == 'waiting' || data.isOpen == false)
+        && isValidId(data.hostUid)
+        && data.hostName is string
+        && data.hostName.size() >= 2
+        && data.hostName.size() <= 24
+        && data.hostPhoto is string
+        && data.hostPhoto.size() <= 500
+        && data.hostElo is int
+        && data.hostElo >= 0
+        && data.hostElo <= 1500
+        && data.maxPlayers is int
+        && data.maxPlayers == 8
+        && data.humanCount is int
+        && data.humanCount >= 1
+        && data.humanCount <= 8
+        && data.round is int
+        && data.round >= 1
+        && data.round <= 100
+        && data.combatSeed is int
+        && data.combatSeed >= 0
+        && data.combatSeed <= 2147483647
+        && data.pairings is list
+        && data.pairings.size() <= 8
+        && (data.pairings.size() == 0 || data.pairings[0] is map)
+        && data.winnerUid is string
+        && data.winnerUid.size() <= 128
+        && (data.winnerUid == '' || isValidId(data.winnerUid))
+        && data.winnerName is string
+        && data.winnerName.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPvpRoomPlayer(data, roomId, playerId) {
+      return data.keys().hasAll([
+          'playerId', 'roomCode', 'nick', 'photoUrl', 'elo', 'isBot',
+          'hp', 'level', 'streak', 'eliminated', 'placement',
+          'readyRound', 'combatDoneRound', 'combatWon', 'combatSurvivors',
+          'lastRoundResult', 'lastRoundDamage',
+          'accentColor', 'preferredTraits', 'board',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'playerId', 'roomCode', 'nick', 'photoUrl', 'elo', 'isBot',
+          'hp', 'level', 'streak', 'eliminated', 'placement',
+          'readyRound', 'combatDoneRound', 'combatWon', 'combatSurvivors',
+          'lastRoundResult', 'lastRoundDamage',
+          'accentColor', 'preferredTraits', 'board',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.playerId)
+        && data.playerId == playerId
+        && isValidRoomCode(data.roomCode)
+        && data.roomCode == roomId
+        && data.nick is string
+        && data.nick.size() >= 2
+        && data.nick.size() <= 24
+        && data.photoUrl is string
+        && data.photoUrl.size() <= 500
+        && data.elo is int
+        && data.elo >= 0
+        && data.elo <= 1500
+        && data.isBot is bool
+        && data.hp is int
+        && data.hp >= 0
+        && data.hp <= 100
+        && data.level is int
+        && data.level >= 1
+        && data.level <= 10
+        && data.streak is int
+        && data.streak >= -50
+        && data.streak <= 50
+        && data.eliminated is bool
+        && data.placement is int
+        && data.placement >= 0
+        && data.placement <= 8
+        && data.readyRound is int
+        && data.readyRound >= 0
+        && data.readyRound <= 100
+        && data.combatDoneRound is int
+        && data.combatDoneRound >= 0
+        && data.combatDoneRound <= 100
+        && data.combatWon is bool
+        && data.combatSurvivors is int
+        && data.combatSurvivors >= 0
+        && data.combatSurvivors <= 20
+        && data.lastRoundResult is string
+        && data.lastRoundResult in ['none', 'win', 'loss', 'draw']
+        && data.lastRoundDamage is int
+        && data.lastRoundDamage >= 0
+        && data.lastRoundDamage <= 100
+        && data.accentColor is string
+        && data.accentColor.size() <= 20
+        && data.preferredTraits is list
+        && data.preferredTraits.size() <= 4
+        && (data.preferredTraits.size() == 0 || data.preferredTraits[0] is string)
+        && data.board is list
+        && data.board.size() <= 18
+        && (data.board.size() == 0 || data.board[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection 1: Private User Account (PII Isolated) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserPrivate(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // --- Collection 2: Public Player Profiles (No PII, 10-Day Nick Cooldown) ---
+    match /profiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && existing().isPublic == true;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidPlayerProfile(incoming(), userId)
+        && incoming().elo == 0
+        && incoming().wins == 0
+        && incoming().losses == 0
+        && incoming().matchesPlayed == 0
+        && incoming().nickChangedAt == request.time
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidPlayerProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1A: Edit title / favoriteTrait / photo WITHOUT changing Nick
+          (
+            'nickChangedAt' in existing()
+            && incoming().nickname == existing().nickname
+            && incoming().nickChangedAt == existing().nickChangedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'photoUrl', 'favoriteTrait', 'title', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 1B: First-time Nick setup migration (for legacy profiles without nickChangedAt)
+          (
+            !('nickChangedAt' in existing())
+            && incoming().nickChangedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'nickChangedAt', 'photoUrl', 'favoriteTrait', 'title', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 1C: Change Nick once every 10 days (enforced via server request.time)
+          (
+            'nickChangedAt' in existing()
+            && incoming().nickname != existing().nickname
+            && incoming().nickChangedAt == request.time
+            && request.time >= existing().nickChangedAt + duration.value(10, 'd')
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'nickname', 'nickChangedAt', 'photoUrl', 'favoriteTrait', 'title', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 2: Record one completed ranked match result (bounded delta, capped at Ouro 1 = 1500)
+          (
+            'nickChangedAt' in existing()
+            && incoming().nickname == existing().nickname
+            && incoming().nickChangedAt == existing().nickChangedAt
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'elo', 'wins', 'losses', 'matchesPlayed', 'updatedAt'
+            ])
+            && incoming().matchesPlayed == existing().matchesPlayed + 1
+            && incoming().wins >= existing().wins
+            && incoming().wins <= existing().wins + 1
+            && incoming().losses >= existing().losses
+            && incoming().losses <= existing().losses + 1
+            && incoming().elo >= existing().elo - 50
+            && incoming().elo <= existing().elo + 50
+          )
+          ||
+          // Action 3: One-time migration resetting untouched legacy 1000-elo profile to Bronze 5 (0 pts)
+          (
+            existing().matchesPlayed == 0
+            && existing().elo == 1000
+            && incoming().elo == 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['elo', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+
+      // --- Subcollection: Owner Match History (Master Gate) ---
+      match /matches/{matchId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(matchId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(matchId)
+          && isValidOnlineMatch(incoming(), userId, matchId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/profiles/$(userId));
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // --- Collection 3: Live 8-Player Online PvP Rooms ---
+    match /pvp_rooms/{roomId} {
+      allow get: if isSignedIn() && isValidRoomCode(roomId);
+      allow list: if isSignedIn()
+        && (
+          existing().isOpen == true
+          || existing().hostUid == request.auth.uid
+        );
+      allow create: if isVerifiedUser()
+        && isValidRoomCode(roomId)
+        && isValidPvpRoom(incoming(), roomId)
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().humanCount == 1
+        && incoming().round == 1
+        && incoming().combatSeed == 0
+        && incoming().pairings.size() == 0
+        && incoming().winnerUid == ''
+        && incoming().winnerName == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/profiles/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && isValidRoomCode(roomId)
+        && isValidPvpRoom(incoming(), roomId)
+        && existing().status != 'finished'
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostUid == existing().hostUid
+        && incoming().hostName == existing().hostName
+        && incoming().maxPlayers == existing().maxPlayers
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Verified player joins or leaves a waiting lobby (updates humanCount +/- 1)
+          (
+            existing().status == 'waiting'
+            && incoming().status == 'waiting'
+            && (incoming().humanCount == existing().humanCount + 1 || incoming().humanCount == existing().humanCount - 1)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['humanCount', 'updatedAt'])
+            && exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+          )
+          ||
+          // Action 2: Host starts the tournament (waiting -> prep, locks lobby, sets initial pairings)
+          (
+            existing().status == 'waiting'
+            && request.auth.uid == existing().hostUid
+            && incoming().status == 'prep'
+            && incoming().isOpen == false
+            && incoming().round == 1
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'isOpen', 'pairings', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 3: Host transitions prep -> combat once all alive humans are ready
+          (
+            existing().status == 'prep'
+            && request.auth.uid == existing().hostUid
+            && incoming().status == 'combat'
+            && incoming().round == existing().round
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'combatSeed', 'pairings', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 4: Host advances combat -> next prep round OR ends tournament
+          (
+            existing().status == 'combat'
+            && request.auth.uid == existing().hostUid
+            && (
+              (
+                incoming().status == 'prep'
+                && incoming().round == existing().round + 1
+                && incoming().winnerUid == ''
+              )
+              ||
+              (
+                incoming().status == 'finished'
+                && incoming().winnerUid.size() >= 1
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'round', 'pairings', 'winnerUid', 'winnerName', 'updatedAt'
+            ])
+          )
+          ||
+          // Action 5: Host ends/cancels active room
+          (
+            request.auth.uid == existing().hostUid
+            && incoming().status == 'finished'
+            && incoming().isOpen == false
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'isOpen', 'winnerUid', 'winnerName', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isVerifiedUser()
+        && isValidRoomCode(roomId)
+        && existing().hostUid == request.auth.uid
+        && existing().status == 'waiting';
+
+      // --- Subcollection: Participants (Humans + Auto-Filled Bots, Master Gate) ---
+      match /players/{playerId} {
+        allow get: if isSignedIn()
+          && isValidRoomCode(roomId)
+          && isValidId(playerId)
+          && roomExists(roomId);
+        allow list: if isSignedIn()
+          && existing().roomCode == roomId
+          && roomExists(roomId);
+        allow create: if isVerifiedUser()
+          && isValidRoomCode(roomId)
+          && isValidId(playerId)
+          && isValidPvpRoomPlayer(incoming(), roomId, playerId)
+          && incoming().hp == 100
+          && incoming().eliminated == false
+          && incoming().placement == 0
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && roomExists(roomId)
+          && roomDoc(roomId).status == 'waiting'
+          && (
+            // Human joining waiting room as themselves
+            (
+              incoming().isBot == false
+              && playerId == request.auth.uid
+              && exists(/databases/$(database)/documents/profiles/$(request.auth.uid))
+            )
+            ||
+            // Host spawning bot slots to fill up to 8 players
+            (
+              incoming().isBot == true
+              && request.auth.uid == roomDoc(roomId).hostUid
+            )
+          );
+        allow update: if isVerifiedUser()
+          && isValidRoomCode(roomId)
+          && isValidId(playerId)
+          && isValidPvpRoomPlayer(incoming(), roomId, playerId)
+          && incoming().playerId == existing().playerId
+          && incoming().roomCode == existing().roomCode
+          && incoming().isBot == existing().isBot
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && roomExists(roomId)
+          && roomDoc(roomId).status != 'finished'
+          && (
+            // Action A: Human updates own board / readiness / combat report / forfeit
+            (
+              existing().isBot == false
+              && playerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'board', 'level', 'readyRound',
+                'combatDoneRound', 'combatWon', 'combatSurvivors',
+                'eliminated', 'hp', 'placement', 'updatedAt'
+              ])
+            )
+            ||
+            // Action B: Host reconciles round HP, streaks, eliminations, placements, and bot boards
+            (
+              request.auth.uid == roomDoc(roomId).hostUid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'hp', 'level', 'streak', 'eliminated', 'placement',
+                'readyRound', 'board', 'lastRoundResult', 'lastRoundDamage',
+                'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isVerifiedUser()
+          && isValidRoomCode(roomId)
+          && isValidId(playerId)
+          && roomExists(roomId)
+          && roomDoc(roomId).status == 'waiting'
+          && (playerId == request.auth.uid || request.auth.uid == roomDoc(roomId).hostUid);
+      }
+    }
+  }
+}

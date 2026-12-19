@@ -1,0 +1,475 @@
+{
+  "entities": {
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account record isolating PII such as email from public profile reads.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address (PII, owner-only).",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the account record was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last account update."
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Public player profile for Runa Tatica with unique nick, 10-day nick change cooldown, ranking, and customization (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Public player Nick used across all game modes (changeable once every 10 days).",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "nickChangedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of when the player last chose or changed their Nick (enforces 10-day cooldown)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Google avatar URL or empty string.",
+          "maxLength": 500
+        },
+        "favoriteTrait": {
+          "type": "string",
+          "description": "Favorite class or subclass displayed on the profile badge.",
+          "enum": [
+            "fogo",
+            "agua",
+            "divino",
+            "sombrio",
+            "tank",
+            "lutador",
+            "atirador",
+            "mago",
+            "dragao",
+            "arcanjo",
+            "fada",
+            "fera"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "description": "Custom player title displayed under their Nick.",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "elo": {
+          "type": "number",
+          "description": "Ranked points (0 = Bronze 5, 1500 = Ouro 1 max)."
+        },
+        "wins": {
+          "type": "number",
+          "description": "Total online PvP Top-4 / victory finishes."
+        },
+        "losses": {
+          "type": "number",
+          "description": "Total online PvP Bottom-4 / defeat finishes."
+        },
+        "matchesPlayed": {
+          "type": "number",
+          "description": "Total completed online PvP matches."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Flag indicating public visibility on the online leaderboard."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "uid",
+        "nickname",
+        "nickChangedAt",
+        "photoUrl",
+        "favoriteTrait",
+        "title",
+        "elo",
+        "wins",
+        "losses",
+        "matchesPlayed",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OnlineMatchRecord": {
+      "title": "OnlineMatchRecord",
+      "description": "Immutable record of a completed online 8-player PvP tournament match stored under the player's profile.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "description": "Unique identifier of the match record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "UID of the player who owns this match history entry.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "description": "6-character room code of the online tournament.",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "placement": {
+          "type": "number",
+          "description": "Final placement in the 8-player lobby (1 to 8)."
+        },
+        "humanPlayers": {
+          "type": "number",
+          "description": "Number of human players in the match (1 to 8)."
+        },
+        "winnerName": {
+          "type": "string",
+          "description": "Nick of the 1st place winner.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "won": {
+          "type": "boolean",
+          "description": "Whether the player finished Top 4 (or 1st place)."
+        },
+        "roundsPlayed": {
+          "type": "number",
+          "description": "Number of rounds played."
+        },
+        "finalHp": {
+          "type": "number",
+          "description": "Player's remaining HP at match end."
+        },
+        "eloDelta": {
+          "type": "number",
+          "description": "ELO points gained or lost from this match."
+        },
+        "topSynergy": {
+          "type": "string",
+          "description": "Primary active synergy of the player's final board.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the match record was saved."
+        }
+      },
+      "required": [
+        "matchId",
+        "userId",
+        "roomCode",
+        "placement",
+        "humanPlayers",
+        "winnerName",
+        "won",
+        "roundsPlayed",
+        "finalHp",
+        "eloDelta",
+        "topSynergy",
+        "createdAt"
+      ]
+    },
+    "PvpRoom": {
+      "title": "PvpRoom",
+      "description": "Live up-to-8-player online PvP tournament room with automatic bot fill when host starts.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "6-character uppercase room code matching the document ID.",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Current room lifecycle phase.",
+          "enum": ["waiting", "prep", "combat", "finished"]
+        },
+        "isOpen": {
+          "type": "boolean",
+          "description": "True only while the room is waiting and publicly listed in the lobby."
+        },
+        "hostUid": {
+          "type": "string",
+          "description": "UID of the room host.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "description": "Nick of the host.",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "hostPhoto": {
+          "type": "string",
+          "description": "Avatar URL of the host.",
+          "maxLength": 500
+        },
+        "hostElo": {
+          "type": "number",
+          "description": "Host ranked points (0 to 1500)."
+        },
+        "maxPlayers": {
+          "type": "number",
+          "description": "Maximum lobby size (always 8)."
+        },
+        "humanCount": {
+          "type": "number",
+          "description": "Number of human players currently in the room (1 to 8)."
+        },
+        "round": {
+          "type": "number",
+          "description": "Current tournament round number (starts at 1)."
+        },
+        "combatSeed": {
+          "type": "number",
+          "description": "Synchronized integer seed for the active combat round."
+        },
+        "pairings": {
+          "type": "array",
+          "description": "Active round matchup pairs between players (max 8 entries)."
+        },
+        "winnerUid": {
+          "type": "string",
+          "description": "Player ID of the 1st place winner once finished, or empty string.",
+          "maxLength": 128
+        },
+        "winnerName": {
+          "type": "string",
+          "description": "Nick of the 1st place winner once finished, or empty string.",
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the room was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest room state transition."
+        }
+      },
+      "required": [
+        "roomCode",
+        "status",
+        "isOpen",
+        "hostUid",
+        "hostName",
+        "hostPhoto",
+        "hostElo",
+        "maxPlayers",
+        "humanCount",
+        "round",
+        "combatSeed",
+        "pairings",
+        "winnerUid",
+        "winnerName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PvpRoomPlayer": {
+      "title": "PvpRoomPlayer",
+      "description": "Participant document (human or auto-filled bot) inside an 8-player online PvP room.",
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string",
+          "description": "UID for human players, or bot_1..bot_7 for auto-filled bots.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomCode": {
+          "type": "string",
+          "description": "Parent 6-character room code.",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "nick": {
+          "type": "string",
+          "description": "Player or bot Nick.",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Avatar URL or empty string.",
+          "maxLength": 500
+        },
+        "elo": {
+          "type": "number",
+          "description": "Player ranked points (0 to 1500)."
+        },
+        "isBot": {
+          "type": "boolean",
+          "description": "Whether this participant is an AI bot filling an empty slot."
+        },
+        "hp": {
+          "type": "number",
+          "description": "Current Tactician HP (0 to 100)."
+        },
+        "level": {
+          "type": "number",
+          "description": "Current Tactician level (1 to 10)."
+        },
+        "streak": {
+          "type": "number",
+          "description": "Current win/loss streak."
+        },
+        "eliminated": {
+          "type": "boolean",
+          "description": "Whether this player has been eliminated."
+        },
+        "placement": {
+          "type": "number",
+          "description": "Final placement (0 while alive, 1 to 8 when settled)."
+        },
+        "readyRound": {
+          "type": "number",
+          "description": "Highest round for which this player locked in their board."
+        },
+        "combatDoneRound": {
+          "type": "number",
+          "description": "Highest round for which this player finished simulating combat."
+        },
+        "combatWon": {
+          "type": "boolean",
+          "description": "Whether this player won their latest reported combat."
+        },
+        "combatSurvivors": {
+          "type": "number",
+          "description": "Remaining opponent survivors reported from latest combat."
+        },
+        "lastRoundResult": {
+          "type": "string",
+          "description": "Settled outcome of the most recent round.",
+          "enum": ["none", "win", "loss", "draw"]
+        },
+        "lastRoundDamage": {
+          "type": "number",
+          "description": "HP damage taken in the most recent round."
+        },
+        "accentColor": {
+          "type": "string",
+          "description": "Color accent in the 8-player standings list.",
+          "maxLength": 20
+        },
+        "preferredTraits": {
+          "type": "array",
+          "description": "Preferred traits for bot board evolution (max 4 entries)."
+        },
+        "board": {
+          "type": "array",
+          "description": "Locked board unit blueprints (max 18 units)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when this participant joined the room."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest participant update."
+        }
+      },
+      "required": [
+        "playerId",
+        "roomCode",
+        "nick",
+        "photoUrl",
+        "elo",
+        "isBot",
+        "hp",
+        "level",
+        "streak",
+        "eliminated",
+        "placement",
+        "readyRound",
+        "combatDoneRound",
+        "combatWon",
+        "combatSurvivors",
+        "lastRoundResult",
+        "lastRoundDamage",
+        "accentColor",
+        "preferredTraits",
+        "board",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Owner-only private user account document storing verified Google email (PII)."
+    },
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Public player profile with Nick, 10-day nick cooldown, favorite trait, ELO, and leaderboard stats."
+    },
+    "/profiles/{userId}/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/OnlineMatchRecord" },
+      "description": "Owner-scoped subcollection recording completed online 8-player PvP matches."
+    },
+    "/pvp_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/PvpRoom" },
+      "description": "Live up-to-8-player online PvP tournament rooms keyed by 6-character uppercase room code."
+    },
+    "/pvp_rooms/{roomId}/players/{playerId}": {
+      "schema": { "$ref": "#/entities/PvpRoomPlayer" },
+      "description": "Participants (up to 8 humans + auto-filled bots) inside a PvP room."
+    }
+  }
+}

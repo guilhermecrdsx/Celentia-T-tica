@@ -1,0 +1,6 @@
+{
+  "name": "Runa Tática",
+  "description": "Jogo de batalha automática tática em arena hexagonal inspirado em Teamfight Tactics, com sinergias, fusão de campeões, forja de itens e torneio para 8 jogadores.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
